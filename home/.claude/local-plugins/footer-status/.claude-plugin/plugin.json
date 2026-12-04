@@ -1,0 +1,6 @@
+{
+  "name": "footer-status",
+  "version": "0.1.0",
+  "description": "Context window meter and a click-to-copy Remote Control indicator on the footer's own row",
+  "types": "./types/index.d.ts"
+}

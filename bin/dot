@@ -1,0 +1,265 @@
+#!/usr/bin/env bash
+# dot: manage this dotfiles repo. Run `dot help`.
+# Written for bash 3.2 (the macOS default), so no arrays-of-arrays or mapfile.
+set -euo pipefail
+
+# Resolve the repo root even when this script is reached through a symlink.
+src="${BASH_SOURCE[0]}"
+while [ -L "$src" ]; do
+  target="$(readlink "$src")"
+  case "$target" in
+    /*) src="$target" ;;
+    *) src="$(dirname "$src")/$target" ;;
+  esac
+done
+DOT="$(cd "$(dirname "$src")/.." && pwd)"
+
+STATE="$HOME/.config/dotfiles"          # per-machine state, never in the repo
+PRIMARY="$STATE/primary"                # marker: this machine is the source of truth
+BACKUP="$HOME/.dotfiles-backup/$(date +%Y%m%d-%H%M%S)"
+
+say()  { printf '%s\n' "$*"; }
+note() { printf '  %s\n' "$*"; }
+warn() { printf '  ! %s\n' "$*" >&2; }
+die()  { printf 'dot: %s\n' "$*" >&2; exit 1; }
+
+# --- linking -----------------------------------------------------------------
+
+dirlinks() { grep -v '^[[:space:]]*#' "$DOT/dirlinks.txt" 2>/dev/null | sed '/^[[:space:]]*$/d' || true; }
+
+in_dirlink() {
+  local rel="$1" d
+  while IFS= read -r d; do
+    case "$rel" in "$d"/*) return 0 ;; esac
+  done <<EOF
+$(dirlinks)
+EOF
+  return 1
+}
+
+# Every tracked file, relative to home/, excluding files inside a dirlink.
+tracked_files() {
+  local f rel
+  find "$DOT/home" \( -type f -o -type l \) ! -name .DS_Store -print | sort | while IFS= read -r f; do
+    rel="${f#"$DOT/home/"}"
+    in_dirlink "$rel" || printf '%s\n' "$rel"
+  done
+}
+
+link_one() {
+  local rel="$1" src="$DOT/home/$1" dst="$HOME/$1"
+  if [ -L "$dst" ] && [ "$(readlink "$dst")" = "$src" ]; then
+    return 0
+  fi
+  if [ -e "$dst" ] || [ -L "$dst" ]; then
+    mkdir -p "$BACKUP/$(dirname "$rel")"
+    mv "$dst" "$BACKUP/$rel"
+    note "backed up ~/$rel"
+  fi
+  mkdir -p "$(dirname "$dst")"
+  ln -s "$src" "$dst"
+  note "linked    ~/$rel"
+}
+
+cmd_link() {
+  say "Linking configs into $HOME"
+  mkdir -p "$HOME/.ssh" && chmod 700 "$HOME/.ssh"
+  local rel
+  while IFS= read -r rel; do
+    [ -n "$rel" ] && link_one "$rel"
+  done <<EOF
+$(dirlinks)
+$(tracked_files)
+EOF
+  [ -d "$BACKUP" ] && note "previous files are in $BACKUP"
+  return 0
+}
+
+# A program that saves its config by writing a new file replaces our symlink
+# with a regular file. Take that file's contents into the repo and link again.
+adopt_drift() {
+  local rel dst src
+  while IFS= read -r rel; do
+    [ -n "$rel" ] || continue
+    dst="$HOME/$rel"; src="$DOT/home/$rel"
+    if [ -f "$dst" ] && [ ! -L "$dst" ]; then
+      cp "$dst" "$src"
+      rm "$dst"
+      ln -s "$src" "$dst"
+      note "adopted   ~/$rel (it had been rewritten as a regular file)"
+    fi
+  done <<EOF
+$(tracked_files)
+EOF
+}
+
+# --- Claude Code settings ----------------------------------------------------
+
+# ~/.claude/settings.json is rewritten by Claude Code, so it is copied, never
+# linked. A machine without one gets the template minus anything that points
+# at a program this machine does not have.
+cmd_claude_settings() {
+  local dst="$HOME/.claude/settings.json" tpl="$DOT/templates/claude-settings.json"
+  if [ -f "$dst" ] && [ "${1:-}" != "--force" ]; then return 0; fi
+  command -v python3 >/dev/null 2>&1 || { warn "python3 missing; skipped Claude settings"; return 0; }
+  mkdir -p "$HOME/.claude"
+  [ -f "$dst" ] && { mkdir -p "$BACKUP/.claude"; cp "$dst" "$BACKUP/.claude/settings.json"; }
+  python3 - "$tpl" "$dst" <<'PY'
+import json, os, re, sys
+tpl, dst = sys.argv[1], sys.argv[2]
+home = os.path.expanduser("~")
+data = json.loads(open(tpl).read().replace("{{HOME}}", home))
+
+def runnable(command):
+    """True when every home-folder path the command names exists here."""
+    paths = re.findall(r"(?:\$HOME|" + re.escape(home) + r")/[^\s'\";|&)]+", command)
+    return all(os.path.exists(p.replace("$HOME", home)) for p in paths)
+
+dropped = []
+hooks = {}
+for event, groups in data.get("hooks", {}).items():
+    kept_groups = []
+    for group in groups:
+        kept = [h for h in group.get("hooks", []) if runnable(h.get("command", ""))]
+        dropped += [h for h in group.get("hooks", []) if h not in kept]
+        if kept:
+            kept_groups.append(dict(group, hooks=kept))
+    if kept_groups:
+        hooks[event] = kept_groups
+if hooks:
+    data["hooks"] = hooks
+else:
+    data.pop("hooks", None)
+
+status = data.get("statusLine", {})
+if status and not runnable(status.get("command", "")):
+    data.pop("statusLine"); dropped.append(status)
+for name, value in list(data.get("env", {}).items()):
+    if isinstance(value, str) and value.startswith(home) and not os.path.exists(value):
+        data["env"].pop(name); dropped.append(name)
+for name, cfg in list(data.get("pluginConfigs", {}).items()):
+    values = [v for v in cfg.get("options", {}).values() if isinstance(v, str) and v.startswith(home)]
+    if any(not os.path.exists(v) for v in values):
+        data["pluginConfigs"].pop(name); dropped.append(name)
+
+json.dump(data, open(dst, "w"), indent=2)
+print(f"  wrote ~/.claude/settings.json ({len(dropped)} entries left out: their programs are not on this machine)")
+PY
+}
+
+capture_claude_settings() {
+  local src="$HOME/.claude/settings.json"
+  [ -f "$src" ] || return 0
+  sed "s|$HOME|{{HOME}}|g" "$src" > "$DOT/templates/claude-settings.json"
+}
+
+# --- Rex ----------------------------------------------------------------------
+
+# Rex keeps its look in the app's own settings, not in a file, so it is applied
+# through the app: the Glacier theme (the one Ghostty uses), 10 px padding and
+# 10 pt text. Needs Remote Control on in Rex > Settings > General.
+cmd_rex() {
+  command -v rex >/dev/null 2>&1 || die "rex is not installed"
+  say "Setting up Rex"
+  rex skill setup --session-naming=false >/dev/null 2>&1 \
+    && note "agent skill and session hook in place (session naming off)" \
+    || warn "rex skill setup failed"
+  local client theme="$HOME/.config/rex/themes/Glacier"
+  client="$(rex client ls --json 2>/dev/null | python3 -c '
+import json, sys
+apps = [c["info"]["label"] for c in json.load(sys.stdin).get("clients", []) if c.get("info", {}).get("kind") == "app"]
+print(apps[0] if apps else "")' 2>/dev/null || true)"
+  [ -n "$client" ] || { note "no Rex app is connected here, so the look was left alone"; return 0; }
+  local act="rex -C $client do"
+  local out
+  # Importing the same theme again replaces it, so this is safe to repeat.
+  if out="$($act client.theme.import path="$theme" 2>&1)"; then
+    note "Glacier theme imported"
+  else
+    warn "$out"; return 0
+  fi
+  $act client.setting.interface.pane_padding.horizontal value=10 >/dev/null 2>&1 || true
+  $act client.setting.interface.pane_padding.vertical value=10 >/dev/null 2>&1 || true
+  $act client.setting.terminal.typography.size value=10 >/dev/null 2>&1 || true
+  note "padding 10, text size 10 on $client"
+}
+
+# --- sync / update -----------------------------------------------------------
+
+cmd_sync() {
+  cd "$DOT"
+  adopt_drift
+  if [ -f "$PRIMARY" ]; then
+    say "This is the primary machine: refreshing snapshots"
+    if command -v brew >/dev/null 2>&1; then
+      HOMEBREW_NO_AUTO_UPDATE=1 brew bundle dump --force --file="$DOT/packages/Brewfile.full" >/dev/null
+    fi
+    capture_claude_settings
+  fi
+  git add -A
+  if git diff --cached --quiet; then
+    say "Nothing to commit."
+  else
+    git --no-pager diff --cached --stat
+    git commit -q -m "${1:-sync from $(hostname -s)}"
+  fi
+  if git remote | grep -q .; then
+    git pull -q --rebase
+    git push -q
+    say "Pushed."
+  fi
+}
+
+cmd_update() {
+  cd "$DOT"
+  git pull --rebase
+  cmd_link
+}
+
+cmd_status() {
+  cd "$DOT"
+  say "Repo: $DOT ($(git rev-parse --abbrev-ref HEAD 2>/dev/null || echo 'no commits'))"
+  [ -f "$PRIMARY" ] && note "primary machine" || note "secondary machine"
+  say "Links:"
+  local rel bad=0
+  while IFS= read -r rel; do
+    [ -n "$rel" ] || continue
+    if [ ! -L "$HOME/$rel" ] || [ "$(readlink "$HOME/$rel")" != "$DOT/home/$rel" ]; then
+      note "not linked: ~/$rel"; bad=1
+    fi
+  done <<EOF
+$(dirlinks)
+$(tracked_files)
+EOF
+  [ "$bad" = 0 ] && note "all in place"
+  say "Uncommitted changes:"
+  git status --short | sed 's/^/  /'
+}
+
+cmd_help() {
+  cat <<'EOF'
+dot: manage ~/dotfiles
+
+  dot status                    what is linked and what changed
+  dot sync [message]            commit and push changes (on the primary machine it also
+                                refreshes Brewfile.full and the Claude settings template)
+  dot update                    pull and re-link
+  dot link                      link everything under home/ into $HOME (old files are backed up)
+
+  dot claude-settings [--force] write ~/.claude/settings.json from the template
+  dot rex                       set up Rex: agent skill, Glacier theme, padding and text size
+
+To track a new config file: move it to the same path under ~/dotfiles/home/, then `dot link`.
+EOF
+}
+
+case "${1:-help}" in
+  link) cmd_link ;;
+  sync) shift; cmd_sync "$@" ;;
+  update) cmd_update ;;
+  status) cmd_status ;;
+  claude-settings) shift; cmd_claude_settings "$@" ;;
+  rex) cmd_rex ;;
+  help|-h|--help) cmd_help ;;
+  *) cmd_help; exit 1 ;;
+esac

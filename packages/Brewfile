@@ -1,0 +1,14 @@
+# Core terminal setup: what the shell config and daily workflow rely on.
+# Everything installed on the main Mac is in Brewfile.full (install.sh --full).
+brew "btop"
+brew "gh"
+brew "git-lfs"
+brew "htop"
+brew "lazygit"
+brew "lsd"
+brew "tmux"
+brew "tree"
+brew "uv"
+brew "zoxide"
+cask "font-hack-nerd-font"
+cask "ghostty"

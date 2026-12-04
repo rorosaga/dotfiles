@@ -1,0 +1,7 @@
+{
+  "name": "My Dark",
+  "base": "dark",
+  "overrides": {
+    "selectionBg": "#595961"
+  }
+}

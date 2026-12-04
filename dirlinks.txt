@@ -1,0 +1,3 @@
+# Paths (relative to $HOME) that are linked as a whole directory instead of
+# file by file. Use this for directories a tool reads as one unit.
+.claude/local-plugins

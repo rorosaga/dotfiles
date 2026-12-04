@@ -1,0 +1,9 @@
+.DS_Store
+
+# Guard rail: no secret ever belongs in this repo.
+.env
+.env.*
+*.env
+*.pem
+*.key
+credentials*

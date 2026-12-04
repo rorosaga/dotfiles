@@ -1,0 +1,15 @@
+# Linux equivalent of the core Brewfile. One package per line.
+# install.sh installs each one separately and reports any the distro lacks.
+zsh
+git
+git-lfs
+curl
+btop
+htop
+tmux
+tree
+zoxide
+lsd
+lazygit
+gh
+python3

@@ -1,0 +1,6 @@
+{
+  "name": "local-mods",
+  "owner": { "name": "rorosaga" },
+  "description": "Personal Claude Code mods kept on this Mac",
+  "plugins": [{ "name": "footer-status", "source": "./footer-status" }]
+}

@@ -1,0 +1,11 @@
+#!/bin/bash
+# Launch @dokploy/mcp with its API key read from the macOS Keychain.
+# Usage: dokploy-mcp <keychain-service> <dokploy-url>
+# Add a key: security add-generic-password -s <keychain-service> -a dokploy -w
+set -euo pipefail
+key=$(security find-generic-password -s "$1" -a dokploy -w 2>/dev/null) || {
+  echo "dokploy-mcp: no Keychain item '$1' (account 'dokploy'). Add it with: security add-generic-password -s $1 -a dokploy -w" >&2
+  exit 1
+}
+export DOKPLOY_URL="$2" DOKPLOY_API_KEY="$key" DOKPLOY_REDACT_ENV=true
+exec npx -y @dokploy/mcp@0.30.7

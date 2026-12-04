@@ -1,0 +1,5 @@
+-- Rex config, migrated from Herdr and Ghostty.
+--
+-- Neither source had a key binding with a Rex counterpart, so Rex's defaults
+-- stand unchanged. Add your own bindings below, for example:
+--   rex.bind("cmd+d", "pane.split", { direction = "right" })

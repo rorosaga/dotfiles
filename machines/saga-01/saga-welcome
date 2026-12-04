@@ -1,0 +1,132 @@
+#!/usr/bin/env bash
+# saga-01 login banner: the dog + a status card, laid out for the window's size.
+#   wide window    dog (60 columns) and card side by side
+#   medium         smaller dog (40) and card side by side
+#   narrow, phone  dog on top (the largest that fits the height), compact card below
+# SAGA_COLS / SAGA_ROWS override the measured size (for testing).
+shopt -s extglob
+ARTDIR=${SAGA_ARTDIR:-~/.local/share/saga}
+COLS=${SAGA_COLS:-$(tput cols 2>/dev/null)};  COLS=${COLS:-80}
+ROWS=${SAGA_ROWS:-$(tput lines 2>/dev/null)}; ROWS=${ROWS:-24}
+artfile() { if [ "$1" = 60 ]; then echo "${SAGA_ART:-$ARTDIR/dog.ans}"; else echo "$ARTDIR/dog-$1.ans"; fi; }
+
+UP=$(uptime -p | sed 's/^up //')
+LOAD=$(cut -d' ' -f1-3 /proc/loadavg)
+MEM=$(free -h | awk '/Mem:/{print $3" / "$2}')
+DISK=$(df -h / | awk 'NR==2{print $3" / "$2" ("$5")"}')
+TEMP=$(cat /sys/class/thermal/thermal_zone0/temp 2>/dev/null | awk '{printf "%.0f°C",$1/1000}')
+BAT=$(cat /sys/class/power_supply/BAT*/capacity 2>/dev/null | head -1)
+BATS=$(cat /sys/class/power_supply/BAT*/status 2>/dev/null | head -1)
+TS=$(tailscale ip -4 2>/dev/null | head -1)
+LAN=$(hostname -I 2>/dev/null | awk '{print $1}')
+DOCK=$(docker ps -q 2>/dev/null | wc -l | tr -d ' ')
+TMX=$(tmux ls 2>/dev/null | wc -l | tr -d ' ')
+RC=$(systemctl --user is-active claude-rc.service 2>/dev/null)
+# --share / SAGA_SHARE=1: mask addresses for screenshots
+if [[ "${1:-}" == "--share" || -n "${SAGA_SHARE:-}" ]]; then
+  TS="100.***.***.**"; LAN="192.168.*.**"
+fi
+# hardware
+BOX="$(cat /sys/devices/virtual/dmi/id/sys_vendor 2>/dev/null) $(cat /sys/devices/virtual/dmi/id/product_name 2>/dev/null)"
+CPU=$(lscpu | awk -F: '/Model name/{sub(/^ +/,"",$2); sub(/ with .*/,"",$2); print $2}')
+CORES=$(nproc)
+GPU=$(lspci 2>/dev/null | grep -i 'vga\|3d' | grep -o 'Radeon [A-Za-z]*\|GeForce [A-Za-z0-9 ]*\|Iris[A-Za-z ]*\|UHD[A-Za-z0-9 ]*' | head -1)
+SSD=$(lsblk -dno MODEL,SIZE /dev/nvme0n1 /dev/sda 2>/dev/null | head -1 | sed 's/  */ /g; s/MZVLQ512HALU-00000/NVMe/')
+KERN=$(uname -r | sed 's/-generic//')
+OS=$(. /etc/os-release; echo "$PRETTY_NAME")
+R=$'\e[1;31m'; B=$'\e[1;34m'; D=$'\e[2m'; N=$'\e[0m'; W=$'\e[1;37m'
+
+# layout: side by side when the card keeps enough room next to the dog
+SIDE=0; AW=0
+if   (( COLS >= 60 + 5 + 60 )); then SIDE=1; AW=60
+elif (( COLS >= 40 + 5 + 46 )); then SIDE=1; AW=40
+fi
+if (( SIDE )); then IW=$((COLS - AW - 5)); else IW=$((COLS - 1)); fi
+FULL=0; (( IW >= 56 && ROWS >= 38 )) && FULL=1   # room for the hardware lines, the hints and the link notes
+
+vlen() { local s=${1//$'\e['*([0-9;])m/}; VL=${#s}; }   # width of a line without its colour codes
+INFO=()
+# row LABEL VALUE [LABEL VALUE ...]: puts the items on one line while they fit, else on the next
+row() {
+  local line="" item
+  while (( $# )); do
+    if [ -z "$line" ]; then
+      line=$(printf '%s  %-7s%s%s' "$B" "$1" "$N" "$2")
+    else
+      item="   ${B}$1 ${N}$2"
+      vlen "$line$item"
+      if (( VL <= IW )); then line+=$item
+      else INFO+=("$line"); line=$(printf '%s  %-7s%s%s' "$B" "$1" "$N" "$2"); fi
+    fi
+    shift 2
+  done
+  INFO+=("$line")
+}
+# fit BASE EXTRA: adds EXTRA to the line only when the whole line fits
+fit() { vlen "$1$2"; if (( VL <= IW )); then INFO+=("$1$2"); else INFO+=("$1"); fi; }
+
+INFO+=("" "${W}  welcome back, rodrigo${N}" "${D}  $(date '+%A %d %b %Y  %H:%M')${N}" "")
+HOSTLINE="${B}  host   ${N}$(hostname)  ${D}${OS}"
+fit "$HOSTLINE" " · ${KERN}${N}"; INFO[-1]+=$N
+if (( FULL )); then
+  INFO+=(
+  "${B}  box    ${N}${BOX}"
+  "${B}  cpu    ${N}${CPU}  ${D}${CORES} cores${N}"
+  "${B}  gpu    ${N}${GPU:-n/a}  ${D}integrated${N}"
+  "${B}  ssd    ${N}${SSD}"
+  "")
+fi
+row up "$UP" load "$LOAD"
+row mem "$MEM"
+row disk "$DISK"
+row temp "${TEMP:-n/a}" bat "${BAT:-n/a}% ${D}${BATS}${N}"
+row lan "$LAN" ts "$TS"
+row docker "${DOCK} running" tmux "$TMX" app "${RC/active/online}"
+INFO+=("")
+if (( FULL )); then
+  INFO+=(
+  "${D}  herdr: mouse-first tmux   tmux: ta | tn | tl${N}"
+  "${D}  app: claude-rc.service (saga-lab)   rc: claude rc${N}"
+  "${D}  specs: fastfetch   db creds: ~/stack/databases/.env${N}"
+  "")
+fi
+INFO+=("${W}  web ui ${D}(tailnet only)${N}")
+url() { fit "$(printf '%s  %-11s%shttp://%s:%s' "$B" "$1" "$N" "$TS" "$2")" "   ${D}$3${N}"; }
+url homepage 3000 "overview + links"
+url beszel   8090 "metrics, alerts"
+url uptime   3001 "uptime kuma"
+url dozzle   8080 "container logs"
+url dockge   5001 "compose stacks"
+url switches 1337 "start/stop services"
+
+# stacked: the largest dog that fits the width and leaves the card on screen
+if (( ! SIDE )); then
+  for w in 60 40 30; do
+    if (( w + 3 <= COLS && w / 2 + ${#INFO[@]} + 5 <= ROWS )) && [ -r "$(artfile $w)" ]; then AW=$w; break; fi
+  done
+fi
+# title: big letters when there is room for them, plain otherwise
+TITLE=("saga-01")
+if command -v figlet >/dev/null && (( IW >= 36 )) && (( SIDE || AW / 2 + ${#INFO[@]} + 8 <= ROWS )); then
+  mapfile -t TITLE < <(figlet -f smslant "saga-01")
+fi
+HEAD=(); for t in "${TITLE[@]}"; do HEAD+=("${R}  ${t}${N}"); done
+INFO=("${HEAD[@]}" "${INFO[@]}")
+
+ART=$(artfile ${AW:-60})
+echo
+if (( SIDE )) && [ -r "$ART" ]; then
+  i=0
+  while IFS= read -r line; do
+    printf '  %s   %s\n' "$line" "${INFO[$i]:-}"
+    i=$((i+1))
+  done < "$ART"
+  while [ $i -lt ${#INFO[@]} ]; do printf '  %*s   %s\n' "$AW" '' "${INFO[$i]}"; i=$((i+1)); done
+else
+  if (( AW )) && [ -r "$ART" ]; then
+    while IFS= read -r line; do printf '  %s\n' "$line"; done < "$ART"
+    echo
+  fi
+  printf '%s\n' "${INFO[@]}"
+fi
+echo

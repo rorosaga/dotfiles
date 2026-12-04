@@ -1,0 +1,158 @@
+tap "anomalyco/tap"
+tap "hudochenkov/sshpass"
+tap "mongodb/brew"
+tap "supabase/tap"
+# Password hashing library and CLI utility
+brew "argon2"
+# Resource monitor. C++ version and continuation of bashtop and bpytop
+brew "btop"
+# XML-based font configuration API for X Windows
+brew "fontconfig"
+# Play, record, convert, and stream select audio and video codecs
+brew "ffmpeg"
+# Core component of the AcoustID project (Audio fingerprinting)
+brew "chromaprint"
+# Cross-platform make
+brew "cmake"
+# Dependency manager for Cocoa projects
+brew "cocoapods"
+# Tool for exploring each layer in a docker image
+brew "dive"
+# Utilities for the ext2, ext3, and ext4 file systems
+brew "e2fsprogs"
+# GNU compiler collection
+brew "gcc"
+# GitHub command-line tool
+brew "gh"
+# Quickly rewrite git repository history
+brew "git-filter-repo"
+# Git extension for versioning large files
+brew "git-lfs"
+# Open source programming language to build simple/reliable/efficient software
+brew "go"
+# Improved top (interactive process viewer)
+brew "htop"
+# Development kit for the Java programming language
+brew "openjdk"
+# Dex to Java decompiler
+brew "jadx"
+# Simple terminal UI for git commands
+brew "lazygit"
+# Postgres C API library
+brew "libpq", link: true
+# Clone of ls with colorful output, file type icons, and more
+brew "lsd"
+# MongoDB Shell to connect, configure, query, and work with your MongoDB database
+brew "mongosh"
+# Fast, highly customisable system info script
+brew "neofetch"
+# Small build system for use with gyp or CMake
+brew "ninja"
+# Port scanning utility for large networks
+brew "nmap"
+# Development kit for the Java programming language
+brew "openjdk@17"
+# PDF rendering library (based on the xpdf-3.0 code base)
+brew "poppler"
+# Object-relational database system
+brew "postgresql@18"
+# Convert bitmaps to vector graphics
+brew "potrace"
+# Framework for managing multi-language pre-commit hooks
+brew "pre-commit"
+# Python version management
+brew "pyenv"
+# Interpreted, interactive, object-oriented programming language
+brew "python@3.13"
+# Cross-platform application and UI framework
+brew "qtbase"
+# Qt 5 Core APIs that were removed in Qt 6
+brew "qt5compat"
+# Facilitate the design, development, testing and deployment of applications
+brew "qttools"
+# CLI proxy to minimize LLM token consumption
+brew "rtk"
+# Display and control your Android device
+brew "scrcpy"
+# 7-Zip is a file archiver with a high compression ratio
+brew "sevenzip"
+# Proxy server that works as a poor man's VPN
+brew "sshuttle"
+# Postgres development platform
+brew "supabase"
+# Terminal multiplexer
+brew "tmux"
+# Display directories as trees (with optional color/HTML output)
+brew "tree"
+# Extremely fast Python package installer and resolver, written in Rust
+brew "uv"
+# Watch files and take action when they change
+brew "watchman"
+# Feature-rich command-line audio/video downloader
+brew "yt-dlp"
+# Suite of barcodes-reading tools
+brew "zbar"
+# Shell extension to navigate your filesystem faster
+brew "zoxide"
+# OpenCode V2 - the AI coding agent for the terminal
+brew "anomalyco/tap/opencode-v2", trusted: true
+# OpenAI's coding agent that runs in your terminal
+cask "codex"
+# Hack patched with Nerd Fonts developer icons
+cask "font-hack-nerd-font"
+# Set of tools to manage resources and applications hosted on Google Cloud
+cask "gcloud-cli"
+# Terminal emulator that uses platform-native UI and GPU acceleration
+cask "ghostty"
+# Free and open-source image editor
+cask "gimp"
+# Clipboard manager
+cask "maccy"
+# Reverse proxy, secure introspectable tunnels to localhost
+cask "ngrok"
+# Video editor
+cask "shotcut"
+# Management tool for Unity
+cask "unity-hub"
+vscode "anthropic.claude-code"
+vscode "anysphere.cpptools"
+vscode "anysphere.cursorpyright"
+vscode "anysphere.remote-containers"
+vscode "anysphere.remote-ssh"
+vscode "augment.vscode-augment"
+vscode "bradlc.vscode-tailwindcss"
+vscode "denoland.vscode-deno"
+vscode "detachhead.basedpyright"
+vscode "eamodio.gitlens"
+vscode "github.vscode-pull-request-github"
+vscode "kisstkondoros.vscode-gutter-preview"
+vscode "llvm-vs-code-extensions.vscode-clangd"
+vscode "mechatroner.rainbow-csv"
+vscode "ms-azuretools.vscode-containers"
+vscode "ms-azuretools.vscode-docker"
+vscode "ms-dotnettools.vscode-dotnet-runtime"
+vscode "ms-python.debugpy"
+vscode "ms-python.python"
+vscode "ms-toolsai.jupyter"
+vscode "ms-toolsai.jupyter-keymap"
+vscode "ms-toolsai.jupyter-renderers"
+vscode "ms-toolsai.vscode-jupyter-cell-tags"
+vscode "ms-toolsai.vscode-jupyter-slideshow"
+vscode "ms-vscode.cmake-tools"
+vscode "nomicfoundation.hardhat-solidity"
+vscode "oderwat.indent-rainbow"
+vscode "openai.chatgpt"
+vscode "openai.codex-audio"
+vscode "pkief.material-icon-theme"
+vscode "tomoki1207.pdf"
+vscode "usernamehw.errorlens"
+vscode "vadimcn.vscode-lldb"
+uv "browser-harness", source: "git+https://github.com/browser-use/browser-harness@373aecc4c40ef67d97b5ee69c144684a64a42a11"
+uv "browser-use"
+uv "macos-harness", source: "git+https://github.com/browser-use/macos-harness"
+uv "phone-harness"
+npm "@dokploy/cli"
+npm "@modelcontextprotocol/server-memory"
+npm "agent-browser"
+npm "ganache"
+npm "ghost-cli"
